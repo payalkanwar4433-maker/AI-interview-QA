@@ -1,0 +1,211 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Interview - DocuAI</title>
+    <link rel="stylesheet" href="/static/interview.css">
+</head>
+<body>
+
+<header class="navbar">
+    <div class="brand">
+        <div class="logo">D</div>
+        <h2>DocuAI</h2>
+    </div>
+    <div class="user-info">Welcome, {{ user.name }}</div>
+</header>
+
+<main class="container">
+
+    <section class="page-heading">
+        <div class="heading-tag">AI POWERED ASSESSMENT</div>
+        <h1>AI Interview</h1>
+        <p>Test your knowledge and improve your interview skills.</p>
+
+        <div class="interview-details">
+            <span>Difficulty: {{ difficulty|title }}</span>
+            <span>Type: {{ interview_type|title }}</span>
+        </div>
+    </section>
+
+    <form action="/submit-interview" method="post" class="quiz-form"
+          id="quizForm">
+
+        <input type="hidden" name="quiz_token" value="{{ quiz_token }}">
+
+        <section class="progress-card">
+            <div class="progress-info">
+                <span id="questionRange">Questions</span>
+                <span id="answeredCount">0 answered</span>
+            </div>
+            <div class="progress-track">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+        </section>
+
+        <div id="questionContainer">
+            {% for q in questions %}
+            <section class="question-card" data-index="{{ loop.index0 }}">
+
+                <div class="question-number">
+                    QUESTION {{ q.question_number }}
+                </div>
+
+                <h3>{{ q.question }}</h3>
+
+                <div class="options">
+                    {% for key, value in q.options.items() %}
+                    <label class="option">
+                        <input
+                            type="radio"
+                            name="answer_{{ q.question_number }}"
+                            value="{{ key }}"
+                        >
+                        <span class="option-letter">{{ key }}</span>
+                        <span class="option-text">{{ value }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+
+            </section>
+            {% endfor %}
+        </div>
+
+        <div class="navigation">
+            <button type="button" id="previousBtn"
+                    class="nav-btn previous-btn" disabled>
+                &#8592; Previous
+            </button>
+
+            <span id="pageNumber" class="page-number"></span>
+
+            <button type="button" id="nextBtn" class="nav-btn next-btn">
+                Next &#8594;
+            </button>
+
+            <button type="submit" id="submitBtn"
+                    class="nav-btn submit-btn" hidden>
+                Submit Interview &#10003;
+            </button>
+        </div>
+
+        <p class="footer-note">
+            Your answers are preserved while navigating between questions.
+        </p>
+
+    </form>
+</main>
+
+<script>
+    const cards = Array.from(
+        document.querySelectorAll(".question-card")
+    );
+
+    const questionsPerPage = 2;
+    const totalQuestions = cards.length;
+    const totalPages = Math.ceil(totalQuestions / questionsPerPage);
+
+    let currentPage = 0;
+
+    const previousBtn = document.getElementById("previousBtn");
+    const nextBtn = document.getElementById("nextBtn");
+    const submitBtn = document.getElementById("submitBtn");
+    const questionRange = document.getElementById("questionRange");
+    const pageNumber = document.getElementById("pageNumber");
+    const answeredCount = document.getElementById("answeredCount");
+    const progressFill = document.getElementById("progressFill");
+
+    function updateProgress() {
+        const answered = cards.filter(card =>
+            card.querySelector('input[type="radio"]:checked')
+        ).length;
+
+        answeredCount.textContent =
+            `${answered} of ${totalQuestions} answered`;
+
+        const percentage = totalQuestions
+            ? (answered / totalQuestions) * 100
+            : 0;
+
+        progressFill.style.width = `${percentage}%`;
+    }
+
+    function showPage() {
+        const start = currentPage * questionsPerPage;
+        const end = Math.min(
+            start + questionsPerPage,
+            totalQuestions
+        );
+
+        cards.forEach((card, index) => {
+            card.hidden = index < start || index >= end;
+        });
+
+        questionRange.textContent = totalQuestions
+            ? `Questions ${start + 1}–${end} of ${totalQuestions}`
+            : "No questions available";
+
+        pageNumber.textContent =
+            `Page ${totalPages ? currentPage + 1 : 0} of ${totalPages}`;
+
+        previousBtn.disabled = currentPage === 0;
+        nextBtn.hidden = currentPage >= totalPages - 1;
+        submitBtn.hidden = currentPage < totalPages - 1;
+
+        updateProgress();
+    }
+
+    nextBtn.addEventListener("click", () => {
+        if (currentPage < totalPages - 1) {
+            currentPage++;
+            showPage();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+    });
+
+    previousBtn.addEventListener("click", () => {
+        if (currentPage > 0) {
+            currentPage--;
+            showPage();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+    });
+
+    document.getElementById("quizForm").addEventListener("change", event => {
+        if (event.target.matches('input[type="radio"]')) {
+            updateProgress();
+        }
+    });
+
+    document.getElementById("quizForm").addEventListener("submit", event => {
+        const unanswered = cards.filter(card =>
+            !card.querySelector('input[type="radio"]:checked')
+        );
+
+        if (unanswered.length > 0) {
+            event.preventDefault();
+
+            const firstUnansweredIndex = cards.indexOf(unanswered[0]);
+
+            currentPage = Math.floor(
+                firstUnansweredIndex / questionsPerPage
+            );
+
+            showPage();
+
+            unanswered[0].scrollIntoView({
+                behavior: "smooth",
+                block: "center"
+            });
+
+            alert("Please answer all questions before submitting.");
+        }
+    });
+
+    showPage();
+</script>
+
+</body>
+</html>

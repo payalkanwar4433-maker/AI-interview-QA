@@ -1,0 +1,195 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Dashboard - DocuAI</title>
+
+    <link rel="stylesheet" href="/static/auth.css">
+</head>
+
+<body>
+
+<div class="dashboard-page">
+
+    <!-- NAVBAR -->
+    <nav class="dashboard-nav">
+
+        <div class="brand">
+            <div class="brand-icon">D</div>
+            <span>DocuAI</span>
+        </div>
+
+        <div class="nav-right">
+            <div class="user-name">{{ user.name }}</div>
+
+            <a href="/logout" class="logout-btn">
+                Logout
+            </a>
+        </div>
+
+    </nav>
+
+    <!-- MAIN CONTENT -->
+    <main class="dashboard-content">
+
+        <!-- RESUME UPLOAD CARD -->
+        <div class="setup-card">
+
+            <div class="section-title">
+
+                <div class="section-icon">📄</div>
+
+                <div>
+                    <h2>Upload Your Resume</h2>
+                    <p>
+                        Upload your resume to create a personalized interview.
+                    </p>
+                </div>
+
+            </div>
+
+            <!-- SUCCESS MESSAGE -->
+            {% if success or uploaded %}
+            <div class="success-message">
+                ✓ {{ success or "Resume uploaded successfully!" }}
+            </div>
+            {% endif %}
+
+            <!-- ERROR MESSAGE -->
+            {% if error %}
+            <div class="error-message">
+                {{ error }}
+            </div>
+            {% endif %}
+
+            <!-- RESUME UPLOAD FORM -->
+            <form
+                action="/upload-resume"
+                method="post"
+                enctype="multipart/form-data"
+                id="resumeForm"
+            >
+
+                <label for="resume" class="upload-box">
+
+                    <span class="upload-icon">↑</span>
+
+                    <strong>Choose your resume</strong>
+
+                    <small>PDF, DOC or DOCX</small>
+
+                    <span id="fileName"></span>
+
+                </label>
+
+                <input
+                    type="file"
+                    id="resume"
+                    name="resume"
+                    accept=".pdf,.doc,.docx"
+                    required
+                    hidden
+                >
+
+            </form>
+
+        </div>
+
+        <!-- INTERVIEW SETUP CARD -->
+        <div class="setup-card">
+
+            <div class="section-title">
+
+                <div class="section-icon">🎯</div>
+
+                <div>
+                    <h2>Interview Setup</h2>
+                    <p>
+                        Select your interview difficulty and interview type.
+                    </p>
+                </div>
+
+            </div>
+
+            <form
+                action="/start-interview"
+                method="post"
+                class="interview-form"
+            >
+
+                <!-- DIFFICULTY -->
+                <div class="select-group">
+
+                    <label for="difficulty">Difficulty Level</label>
+
+                    <select id="difficulty" name="difficulty" required>
+                        <option value="Easy">Easy</option>
+                        <option value="Medium" selected>Medium</option>
+                        <option value="Hard">Hard</option>
+                    </select>
+
+                </div>
+
+                <!-- INTERVIEW TYPE -->
+                <div class="select-group">
+
+                    <label for="interview_type">Interview Type</label>
+
+                    <select id="interview_type" name="interview_type" required>
+                        <option value="Technical">Technical Interview</option>
+                        <option value="HR">HR Interview</option>
+                        <option value="Behavioral">Behavioral Interview</option>
+                        <option value="Mixed">Technical + HR</option>
+                    </select>
+
+                </div>
+
+                <!-- START INTERVIEW -->
+                <button type="submit" class="start-btn">
+                    Start Interview
+                    <span>→</span>
+                </button>
+
+            </form>
+
+        </div>
+
+    </main>
+
+</div>
+
+<!-- AUTO-UPLOAD SELECTED RESUME -->
+<script>
+    const resumeInput = document.getElementById("resume");
+    const resumeForm = document.getElementById("resumeForm");
+    const fileName = document.getElementById("fileName");
+
+    resumeInput.addEventListener("change", function () {
+
+        if (!this.files.length) {
+            return;
+        }
+
+        const file = this.files[0];
+        const allowedExtensions = ["pdf", "doc", "docx"];
+        const extension = file.name.split(".").pop().toLowerCase();
+
+        if (!allowedExtensions.includes(extension)) {
+            alert("Please select a PDF, DOC, or DOCX file.");
+            this.value = "";
+            fileName.textContent = "";
+            return;
+        }
+
+        fileName.textContent = file.name;
+
+        resumeForm.requestSubmit();
+    });
+</script>
+
+</body>
+</html>

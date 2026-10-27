@@ -1,0 +1,86 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interview Results - DocuAI</title>
+    <link rel="stylesheet" href="/static/interview.css">
+    <style>
+        body {
+            background: #f3f6fa;
+            color: #294466;
+            font-family: Arial, sans-serif;
+            margin: 0;
+        }
+        header, main { max-width: 850px; margin: auto; padding: 24px; }
+        .score-card, .result-card {
+            background: white;
+            border-radius: 12px;
+            padding: 22px;
+            margin-bottom: 18px;
+            border: 1px solid #e1e7ef;
+        }
+        .correct { color: #15803d; }
+        .incorrect { color: #dc2626; }
+        .option { margin: 8px 0; }
+        .btn {
+            display: inline-block;
+            background: #294466;
+            color: white;
+            padding: 12px 20px;
+            border-radius: 8px;
+            text-decoration: none;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h2>DocuAI - Interview Results</h2>
+    <p>Candidate: {{ user.name }}</p>
+</header>
+
+<main>
+    <section class="score-card">
+        <h1>Interview Completed!</h1>
+        <h2>{{ score }} / {{ total }} Correct</h2>
+        <h3>Score: {{ percentage }}%</h3>
+        <p>{{ interview_type }} Interview | {{ difficulty|title }} Difficulty</p>
+    </section>
+
+    {% for r in results %}
+    <section class="result-card">
+        <h3>Question {{ r.question_number }}</h3>
+        <p><strong>{{ r.question }}</strong></p>
+
+        {% for key, value in r.options.items() %}
+        <p class="option">
+            <strong>{{ key }}.</strong> {{ value }}
+
+            {% if key == r.correct_answer %}
+                <span class="correct"> — Correct answer</span>
+            {% elif key == r.selected_answer %}
+                <span class="incorrect"> — Your answer</span>
+            {% endif %}
+        </p>
+        {% endfor %}
+
+        {% if r.is_correct %}
+            <p class="correct"><strong>Your answer is correct!</strong></p>
+        {% else %}
+            <p class="incorrect"><strong>Your answer is incorrect.</strong></p>
+        {% endif %}
+
+        <p>
+            <strong>Explanation:</strong>
+            {{ r.explanation }}
+        </p>
+    </section>
+    {% endfor %}
+
+    <a href="/dashboard" class="btn">Back to Dashboard</a>
+</main>
+
+</body>
+</html>

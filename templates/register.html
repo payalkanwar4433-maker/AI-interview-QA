@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Create Account - DocuAI</title>
+
+    <link rel="stylesheet"
+          href="/static/auth.css">
+</head>
+
+<body>
+
+<div class="auth-page">
+
+    <!-- LEFT SIDE -->
+    <div class="auth-left">
+
+        <div class="brand">
+            <div class="brand-icon">D</div>
+            <span>DocuAI</span>
+        </div>
+
+
+        <div class="left-content">
+
+            <div class="small-title">
+                ✦ GET STARTED WITH DOCUAI
+            </div>
+
+            <h1>
+                Your documents.
+                <span>Your AI assistant.</span>
+            </h1>
+
+            <p>
+                Create your account and start asking
+                questions about your documents with
+                the power of AI.
+            </p>
+
+
+            <div class="feature-box">
+
+                <div class="feature-icon">
+                    ✦
+                </div>
+
+                <div>
+
+                    <h3>
+                        Intelligent document assistant
+                    </h3>
+
+                    <p>
+                        Get AI-powered answers with
+                        clear source citations.
+                    </p>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- RIGHT SIDE -->
+    <div class="auth-right">
+
+        <div class="top-link">
+
+            <span>Already have an account?</span>
+
+            <a href="/login">
+                Login
+            </a>
+
+        </div>
+
+
+        <div class="login-box">
+
+            <h2>
+                Create Account
+            </h2>
+
+            <p class="login-subtitle">
+                Create your DocuAI account
+            </p>
+
+
+            <!-- ERROR -->
+            {% if error %}
+
+            <div class="error-message">
+                {{ error }}
+            </div>
+
+            {% endif %}
+
+
+            <form action="/register"
+                  method="post">
+
+                <!-- NAME -->
+                <div class="form-group">
+
+                    <label for="name">
+                        Full Name
+                    </label>
+
+                    <input
+                        type="text"
+                        id="name"
+                        name="name"
+                        placeholder="Enter your full name"
+                        autocomplete="name"
+                        required
+                    >
+
+                </div>
+
+
+                <!-- EMAIL -->
+                <div class="form-group">
+
+                    <label for="email">
+                        Email Address
+                    </label>
+
+                    <input
+                        type="email"
+                        id="email"
+                        name="email"
+                        placeholder="Enter your email"
+                        autocomplete="email"
+                        required
+                    >
+
+                </div>
+
+
+                <!-- PASSWORD -->
+                <div class="form-group">
+
+                    <label for="password">
+                        Password
+                    </label>
+
+                    <input
+                        type="password"
+                        id="password"
+                        name="password"
+                        placeholder="Create a password"
+                        autocomplete="new-password"
+                        required
+                    >
+
+                </div>
+
+
+                <!-- CONFIRM PASSWORD -->
+                <div class="form-group">
+
+                    <label for="confirm_password">
+                        Confirm Password
+                    </label>
+
+                    <input
+                        type="password"
+                        id="confirm_password"
+                        name="confirm_password"
+                        placeholder="Confirm your password"
+                        autocomplete="new-password"
+                        required
+                    >
+
+                </div>
+
+
+                <button
+                    type="submit"
+                    class="login-btn">
+
+                    Create Account
+
+                </button>
+
+            </form>
+
+
+            <div class="or">
+
+                <span></span>
+                <p>OR</p>
+                <span></span>
+
+            </div>
+
+
+            <p class="register-text">
+
+                Already have an account?
+
+                <a href="/login">
+                    Login
+                </a>
+
+            </p>
+
+
+            <p class="security">
+                🔒 Your account and documents are securely protected
+            </p>
+
+        </div>
+
+    </div>
+
+</div>
+
+</body>
+</html>

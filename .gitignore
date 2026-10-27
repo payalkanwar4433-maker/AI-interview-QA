@@ -1,0 +1,26 @@
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+.secret_key
+
+# Python
+__pycache__/
+*.py[cod]
+myvenv/
+venv/
+.venv/
+
+# Databases and private data
+*.db
+*.sqlite
+*.sqlite3
+
+# Uploaded resumes and private files
+resumes/*
+!resumes/.gitkeep
+
+# IDE and operating system
+.vscode/
+.DS_Store
