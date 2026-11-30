@@ -13,3 +13,4 @@ python-docx
 groq
 gunicorn
 psycopg2-binary
+PyJWT
