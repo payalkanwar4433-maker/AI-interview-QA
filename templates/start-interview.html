@@ -6,8 +6,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AI Interview - DocuAI</title>
     <link rel="stylesheet" href="/static/interview.css">
+
 </head>
-<body>
+<body class="interview">
 
 <header class="navbar">
     <div class="brand">
@@ -38,7 +39,7 @@
         <section class="progress-card">
             <div class="progress-info">
                 <span id="questionRange">Questions</span>
-                <span id="answeredCount">0 answered</span>
+                <span id="answeredCount">0/15 Answered</span>
             </div>
             <div class="progress-track">
                 <div class="progress-fill" id="progressFill"></div>
@@ -73,23 +74,7 @@
             {% endfor %}
         </div>
 
-        <div class="navigation">
-            <button type="button" id="previousBtn"
-                    class="nav-btn previous-btn" disabled>
-                &#8592; Previous
-            </button>
-
-            <span id="pageNumber" class="page-number"></span>
-
-            <button type="button" id="nextBtn" class="nav-btn next-btn">
-                Next &#8594;
-            </button>
-
-            <button type="submit" id="submitBtn"
-                    class="nav-btn submit-btn" hidden>
-                Submit Interview &#10003;
-            </button>
-        </div>
+        <button type="submit" class="nav-btn submit-btn">Submit Interview</button>
 
         <p class="footer-note">
             Your answers are preserved while navigating between questions.
@@ -98,114 +83,34 @@
     </form>
 </main>
 
-<script>
-    const cards = Array.from(
-        document.querySelectorAll(".question-card")
-    );
 
-    const questionsPerPage = 2;
-    const totalQuestions = cards.length;
-    const totalPages = Math.ceil(totalQuestions / questionsPerPage);
+    <script>
+        const cards = Array.from(document.querySelectorAll(".question-card"));
+        const totalQuestions = cards.length;
 
-    let currentPage = 0;
+        const answeredCount = document.getElementById("answeredCount");
+        const progressFill = document.getElementById("progressFill");
 
-    const previousBtn = document.getElementById("previousBtn");
-    const nextBtn = document.getElementById("nextBtn");
-    const submitBtn = document.getElementById("submitBtn");
-    const questionRange = document.getElementById("questionRange");
-    const pageNumber = document.getElementById("pageNumber");
-    const answeredCount = document.getElementById("answeredCount");
-    const progressFill = document.getElementById("progressFill");
+        function updateProgress() {
+            const answered = cards.filter(card =>
+                card.querySelector('input[type="radio"]:checked')
+            ).length;
 
-    function updateProgress() {
-        const answered = cards.filter(card =>
-            card.querySelector('input[type="radio"]:checked')
-        ).length;
+            answeredCount.textContent = `${answered}/${totalQuestions} Answered`;
+            const percentage = totalQuestions ? (answered / totalQuestions) * 100 : 0;
+            progressFill.style.width = `${percentage}%`;
+        }
 
-        answeredCount.textContent =
-            `${answered} of ${totalQuestions} answered`;
-
-        const percentage = totalQuestions
-            ? (answered / totalQuestions) * 100
-            : 0;
-
-        progressFill.style.width = `${percentage}%`;
-    }
-
-    function showPage() {
-        const start = currentPage * questionsPerPage;
-        const end = Math.min(
-            start + questionsPerPage,
-            totalQuestions
-        );
-
-        cards.forEach((card, index) => {
-            card.hidden = index < start || index >= end;
+        // Update progress when an answer is selected
+        document.getElementById("quizForm").addEventListener("change", event => {
+            if (event.target.matches('input[type="radio"]')) {
+                updateProgress();
+            }
         });
 
-        questionRange.textContent = totalQuestions
-            ? `Questions ${start + 1}–${end} of ${totalQuestions}`
-            : "No questions available";
-
-        pageNumber.textContent =
-            `Page ${totalPages ? currentPage + 1 : 0} of ${totalPages}`;
-
-        previousBtn.disabled = currentPage === 0;
-        nextBtn.hidden = currentPage >= totalPages - 1;
-        submitBtn.hidden = currentPage < totalPages - 1;
-
+        // Initialize progress on page load
         updateProgress();
-    }
-
-    nextBtn.addEventListener("click", () => {
-        if (currentPage < totalPages - 1) {
-            currentPage++;
-            showPage();
-            window.scrollTo({ top: 0, behavior: "smooth" });
-        }
-    });
-
-    previousBtn.addEventListener("click", () => {
-        if (currentPage > 0) {
-            currentPage--;
-            showPage();
-            window.scrollTo({ top: 0, behavior: "smooth" });
-        }
-    });
-
-    document.getElementById("quizForm").addEventListener("change", event => {
-        if (event.target.matches('input[type="radio"]')) {
-            updateProgress();
-        }
-    });
-
-    document.getElementById("quizForm").addEventListener("submit", event => {
-        const unanswered = cards.filter(card =>
-            !card.querySelector('input[type="radio"]:checked')
-        );
-
-        if (unanswered.length > 0) {
-            event.preventDefault();
-
-            const firstUnansweredIndex = cards.indexOf(unanswered[0]);
-
-            currentPage = Math.floor(
-                firstUnansweredIndex / questionsPerPage
-            );
-
-            showPage();
-
-            unanswered[0].scrollIntoView({
-                behavior: "smooth",
-                block: "center"
-            });
-
-            alert("Please answer all questions before submitting.");
-        }
-    });
-
-    showPage();
-</script>
+    </script>
 
 </body>
 </html>

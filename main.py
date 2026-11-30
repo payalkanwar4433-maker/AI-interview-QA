@@ -1,4 +1,5 @@
 import uuid
+import tempfile
 import secrets
 
 from pathlib import Path
@@ -151,6 +152,44 @@ def extract_resume_text(file_path: Path) -> str:
 
 
 def get_latest_resume_text(user_id: int):
+    """Read the most recently modified readable resume for a user, then delete the file.
+    Returns the extracted text or None.
+    """
+    user_folder = RESUME_FOLDER / str(user_id)
+
+    if not user_folder.exists():
+        return None
+
+    files = [
+        path
+        for path in user_folder.iterdir()
+        if path.is_file()
+        and path.suffix.lower() in {".pdf", ".docx"}
+    ]
+
+    if not files:
+        return None
+
+    latest_file = max(
+        files,
+        key=lambda path: path.stat().st_mtime,
+    )
+    try:
+        text = extract_resume_text(latest_file)
+    except (ValueError, OSError):
+        text = None
+    # Delete the file after processing to avoid permanent storage
+    try:
+        latest_file.unlink()
+    except OSError:
+        pass
+    # If folder is empty, remove it
+    try:
+        if not any(user_folder.iterdir()):
+            user_folder.rmdir()
+    except OSError:
+        pass
+    return text
     """Read the most recently modified readable resume for a user."""
 
     user_folder = RESUME_FOLDER / str(user_id)
@@ -602,15 +641,18 @@ def start_interview(
     # test_groq.py to accept a resume_text argument.
     try:
         data = get_interview_questions(
-            difficulty=difficulty,
-            interview_type=interview_type,
-        )
-    except Exception:
+        difficulty=difficulty,
+        interview_type=interview_type,
+        resume_text=resume_text,
+    )
+
+    except Exception as e:
+        print("GROQ ERROR:", repr(e))
+
         raise HTTPException(
             status_code=502,
             detail="Could not generate interview questions",
         )
-
     questions = (
         data.get("questions", [])
         if isinstance(data, dict)

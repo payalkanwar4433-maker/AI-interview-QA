@@ -32,7 +32,7 @@ class InterviewSession(Base):
         Integer,
         ForeignKey("users.id"),
         nullable=False,
-        unique=True,
+
         index=True,
     )
 
