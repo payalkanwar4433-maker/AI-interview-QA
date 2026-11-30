@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+gunicorn
+sqlalchemy
+python-dotenv
+PyJWT
+pwdlib[argon2]
+itsdangerous
+python-multipart
+jinja2
+pypdf
+python-docx
+groq
