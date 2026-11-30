@@ -1,0 +1,15 @@
+
+fastapi
+uvicorn[standard]
+sqlalchemy
+jinja2
+python-multipart
+python-dotenv
+pwdlib[argon2]
+python-jose[cryptography]
+itsdangerous
+pypdf
+python-docx
+groq
+gunicorn
+psycopg2-binary
