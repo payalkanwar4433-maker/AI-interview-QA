@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,82 +5,329 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Interview Results - DocuAI</title>
     <link rel="stylesheet" href="/static/interview.css">
-
-    <style>
-        body {
-            background: #f3f6fa;
-            color: #294466;
-            font-family: Arial, sans-serif;
-            margin: 0;
-        }
-        header, main { max-width: 850px; margin: auto; padding: 24px; }
-        .score-card, .result-card {
-            background: white;
-            border-radius: 12px;
-            padding: 22px;
-            margin-bottom: 18px;
-            border: 1px solid #e1e7ef;
-        }
-        .correct { color: #15803d; }
-        .incorrect { color: #dc2626; }
-        .option { margin: 8px 0; }
-        .btn {
-            display: inline-block;
-            background: #294466;
-            color: white;
-            padding: 12px 20px;
-            border-radius: 8px;
-            text-decoration: none;
-        }
-    </style>
 </head>
 <body class="results">
 
-<header>
-    <h2>DocuAI - Interview Results</h2>
-    <p>Candidate: {{ user.name }}</p>
+<header class="navbar">
+    <div class="brand">
+        <div class="logo">D</div>
+        <h2>DocuAI</h2>
+    </div>
+    <div class="nav-actions">
+        <a href="/dashboard" class="nav-pill">Dashboard</a>
+        <a href="/history" class="nav-pill">Interview History</a>
+        <div class="user-info">{{ user.name }}</div>
+        <a href="/logout" class="nav-pill nav-pill-danger">Logout</a>
+    </div>
 </header>
 
-<main>
-    <section class="score-card">
-        <h1>Interview Completed!</h1>
-        <h2>{{ score }} / {{ total }} Correct</h2>
-        <h3>Score: {{ percentage }}%</h3>
-        <p>{{ interview_type }} Interview | {{ difficulty|title }} Difficulty</p>
+<main class="container results-container">
+
+    <!-- HERO SCORE SUMMARY -->
+    <section class="results-hero animate-fade-up">
+        <div class="results-hero-left">
+            <div class="heading-tag">DETAILED INTERVIEW REPORT</div>
+            <h1>Interview Completed!</h1>
+            <p class="hero-meta">
+                <span>{{ interview_type }} Interview</span>
+                <span>&bull;</span>
+                <span>{{ difficulty|title }} Difficulty</span>
+                {% if completed_at %}
+                <span>&bull;</span>
+                <span>{{ completed_at }}</span>
+                {% endif %}
+            </p>
+
+            <div class="hero-metrics-row">
+                <div class="hero-metric">
+                    <span class="metric-label">Total Score</span>
+                    <span class="metric-value">{{ score }} / {{ max_score }}</span>
+                </div>
+                <div class="hero-metric">
+                    <span class="metric-label">Correct / Passed</span>
+                    <span class="metric-value">{{ correct_answers }} / {{ total }}</span>
+                </div>
+                <div class="hero-metric">
+                    <span class="metric-label">Overall Percentage</span>
+                    <span class="metric-value">{{ percentage }}%</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="results-ring-wrap">
+            {% set ring_circ = 339.29 %}
+            {% set ring_offset = ring_circ - (ring_circ * percentage / 100.0) %}
+            <svg class="score-ring" viewBox="0 0 128 128">
+                <circle class="ring-bg" cx="64" cy="64" r="54"></circle>
+                <circle
+                    class="ring-progress"
+                    cx="64"
+                    cy="64"
+                    r="54"
+                    style="stroke-dasharray: {{ ring_circ }}; stroke-dashoffset: {{ ring_circ }};"
+                    data-target-offset="{{ ring_offset }}"
+                ></circle>
+            </svg>
+            <div class="ring-label">
+                <strong>{{ percentage }}%</strong>
+                <span>Overall</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- CATEGORY SCORE BREAKDOWN -->
+    <section class="breakdown-grid animate-fade-up">
+        <div class="breakdown-card">
+            <div class="breakdown-header">
+                <span class="type-badge type-mcq">MCQ Score</span>
+                <strong>{{ mcq_score }} / {{ mcq_max_score }}</strong>
+            </div>
+            {% set mcq_pct = ((mcq_score * 100 / mcq_max_score)|round(1)) if mcq_max_score else 0 %}
+            <div class="bar-track">
+                <div class="bar-fill bar-mcq" data-width="{{ mcq_pct }}%"></div>
+            </div>
+            <div class="breakdown-sub">{{ mcq_pct }}% accuracy</div>
+        </div>
+
+        <div class="breakdown-card">
+            <div class="breakdown-header">
+                <span class="type-badge type-theory">Theory Score</span>
+                <strong>{{ theory_score }} / {{ theory_max_score }}</strong>
+            </div>
+            {% set theory_pct = ((theory_score * 100 / theory_max_score)|round(1)) if theory_max_score else 0 %}
+            <div class="bar-track">
+                <div class="bar-fill bar-theory" data-width="{{ theory_pct }}%"></div>
+            </div>
+            <div class="breakdown-sub">{{ theory_pct }}% conceptual evaluation</div>
+        </div>
+
+        <div class="breakdown-card">
+            <div class="breakdown-header">
+                <span class="type-badge type-coding">Coding Score</span>
+                <strong>{{ coding_score }} / {{ coding_max_score }}</strong>
+            </div>
+            {% set coding_pct = ((coding_score * 100 / coding_max_score)|round(1)) if coding_max_score else 0 %}
+            <div class="bar-track">
+                <div class="bar-fill bar-coding" data-width="{{ coding_pct }}%"></div>
+            </div>
+            <div class="breakdown-sub">{{ coding_pct }}% test &amp; code quality</div>
+        </div>
+    </section>
+
+    <!-- PERFORMANCE FEEDBACK, STRENGTHS, WEAKNESSES, SUGGESTIONS -->
+    <section class="feedback-panel animate-fade-up">
+        <h2>Performance Feedback</h2>
+        <p class="overall-feedback-text">
+            {{ summary.performance_feedback or "Your assessment has been graded and saved to your interview history." }}
+        </p>
+
+        <div class="insights-grid">
+            <div class="insight-box insight-strengths">
+                <h3>Strengths</h3>
+                {% if summary.strengths %}
+                <ul>
+                    {% for s in summary.strengths %}
+                    <li>{{ s }}</li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="empty-insight">Keep building consistency across sections.</p>
+                {% endif %}
+            </div>
+
+            <div class="insight-box insight-weaknesses">
+                <h3>Weaknesses</h3>
+                {% if summary.weaknesses %}
+                <ul>
+                    {% for w in summary.weaknesses %}
+                    <li>{{ w }}</li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="empty-insight">No major gaps detected in this attempt.</p>
+                {% endif %}
+            </div>
+
+            <div class="insight-box insight-suggestions">
+                <h3>Suggestions for Improvement</h3>
+                {% if summary.suggestions %}
+                <ul>
+                    {% for tip in summary.suggestions %}
+                    <li>{{ tip }}</li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="empty-insight">Continue practicing timed mock interviews.</p>
+                {% endif %}
+            </div>
+        </div>
+    </section>
+
+    <!-- QUESTION-BY-QUESTION REVIEW -->
+    <section class="review-header">
+        <h2>Question-by-Question Review</h2>
+        <div class="section-filter-tabs">
+            <button type="button" class="filter-tab active" data-filter="all">All ({{ results|length }})</button>
+            <button type="button" class="filter-tab" data-filter="mcq">MCQ</button>
+            <button type="button" class="filter-tab" data-filter="theory">Theory</button>
+            <button type="button" class="filter-tab" data-filter="coding">Coding</button>
+        </div>
     </section>
 
     {% for r in results %}
-    <section class="result-card">
-        <h3>Question {{ r.question_number }}</h3>
-        <p><strong>{{ r.question }}</strong></p>
+    {% set r_type = r.type|default('mcq') %}
+    <section class="result-card animate-fade-up" data-type="{{ r_type }}">
+        <div class="question-meta">
+            <div class="question-number">QUESTION {{ r.question_number }}</div>
+            <div class="question-badges">
+                <span class="type-badge type-{{ r_type }}">
+                    {% if r_type == 'mcq' %}MCQ{% elif r_type == 'theory' %}Theory{% else %}Coding{% endif %}
+                </span>
+                <span class="score-pill {{ 'pill-pass' if r.is_correct else 'pill-fail' }}">
+                    {{ r.marks|default(1 if r.is_correct else 0) }} / {{ r.max_marks|default(1) }} Marks
+                </span>
+            </div>
+        </div>
 
-        {% for key, value in r.options.items() %}
-        <p class="option">
-            <strong>{{ key }}.</strong> {{ value }}
-
-            {% if key == r.correct_answer %}
-                <span class="correct"> — Correct answer</span>
-            {% elif key == r.selected_answer %}
-                <span class="incorrect"> — Your answer</span>
-            {% endif %}
-        </p>
-        {% endfor %}
-
-        {% if r.is_correct %}
-            <p class="correct"><strong>Your answer is correct!</strong></p>
-        {% else %}
-            <p class="incorrect"><strong>Your answer is incorrect.</strong></p>
+        {% if r_type == 'coding' and r.title %}
+        <h3 class="coding-title">{{ r.title }}</h3>
         {% endif %}
 
-        <p>
-            <strong>Explanation:</strong>
-            {{ r.explanation }}
-        </p>
+        <p class="result-question-text"><strong>{{ r.question }}</strong></p>
+
+        {% if r_type == 'mcq' %}
+            <div class="result-options">
+            {% for key, value in r.options.items() %}
+                <div class="result-option
+                    {% if key == r.correct_answer %}opt-correct{% elif key == r.selected_answer %}opt-wrong{% endif %}">
+                    <span class="option-letter">{{ key }}</span>
+                    <span>{{ value }}</span>
+                    {% if key == r.correct_answer %}
+                        <span class="tag-correct">Correct Answer</span>
+                    {% elif key == r.selected_answer %}
+                        <span class="tag-wrong">Your Answer</span>
+                    {% endif %}
+                </div>
+            {% endfor %}
+            </div>
+
+            {% if r.is_correct %}
+                <p class="status-line correct">✓ Your answer is correct!</p>
+            {% else %}
+                <p class="status-line incorrect">
+                    ✗ {% if r.selected_answer %}Your answer ({{ r.selected_answer }}) is incorrect.{% else %}No option selected.{% endif %}
+                    Correct answer: {{ r.correct_answer }}.
+                </p>
+            {% endif %}
+
+            {% if r.explanation or r.feedback %}
+            <div class="feedback-box">
+                <strong>Explanation:</strong> {{ r.explanation or r.feedback }}
+            </div>
+            {% endif %}
+
+        {% elif r_type == 'theory' %}
+            <div class="answer-review-block">
+                <div class="review-label">Your Submitted Answer</div>
+                <div class="submitted-text-box">
+                    {{ r.candidate_answer if r.candidate_answer else "No answer submitted." }}
+                </div>
+            </div>
+
+            <div class="feedback-box">
+                <strong>AI Evaluation Feedback:</strong> {{ r.feedback }}
+            </div>
+
+            {% if r.expected_key_points or r.sample_answer %}
+            <details class="model-answer-details">
+                <summary>View Expected Key Points &amp; Sample Answer</summary>
+                {% if r.expected_key_points %}
+                <ul class="key-points-list">
+                    {% for pt in r.expected_key_points %}
+                    <li>{{ pt }}</li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+                {% if r.sample_answer %}
+                <p class="sample-answer-text"><strong>Model Answer:</strong> {{ r.sample_answer }}</p>
+                {% endif %}
+            </details>
+            {% endif %}
+
+        {% elif r_type == 'coding' %}
+            <div class="answer-review-block">
+                <div class="review-label">Your Submitted Code</div>
+                <pre class="code-preview"><code>{{ r.candidate_code if r.candidate_code else "# No code submitted" }}</code></pre>
+            </div>
+
+            {% if r.execution_error %}
+            <div class="run-error">{{ r.execution_error }}</div>
+            {% endif %}
+
+            {% if r.test_results %}
+            <div class="test-results-wrap">
+                <div class="review-label">
+                    Test Case Results ({{ r.passed_tests }}/{{ r.total_tests }} Passed)
+                </div>
+                <div class="run-cases">
+                    {% for tc in r.test_results %}
+                    <div class="run-case {{ 'case-pass' if tc.passed else 'case-fail' }}">
+                        <span class="case-badge">{{ 'PASS' if tc.passed else 'FAIL' }}</span>
+                        <span><strong>{{ tc.description or ('Test ' ~ tc.test_number) }}</strong></span>
+                        <span>Input: <code>{{ tc.input }}</code></span>
+                        <span>Expected: <code>{{ tc.expected }}</code></span>
+                        <span>Output: <code>{{ tc.error if tc.error else tc.actual }}</code></span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
+            <div class="feedback-box">
+                <strong>Code Quality &amp; Logic Feedback:</strong> {{ r.feedback }}
+            </div>
+
+            {% if r.sample_solution %}
+            <details class="model-answer-details">
+                <summary>View Reference Solution</summary>
+                <pre class="code-preview"><code>{{ r.sample_solution }}</code></pre>
+            </details>
+            {% endif %}
+        {% endif %}
     </section>
     {% endfor %}
 
-    <a href="/dashboard" class="btn">Back to Dashboard</a>
+    <div class="results-actions">
+        <a href="/history" class="btn btn-secondary">View Interview History</a>
+        <a href="/dashboard" class="btn btn-primary">Start New Interview →</a>
+    </div>
+
 </main>
+
+<script>
+    // Animate score ring and category progress bars on load
+    requestAnimationFrame(() => {
+        document.querySelectorAll(".ring-progress").forEach(circle => {
+            circle.style.strokeDashoffset = circle.dataset.targetOffset;
+        });
+        document.querySelectorAll(".bar-fill").forEach(bar => {
+            bar.style.width = bar.dataset.width;
+        });
+    });
+
+    // Review filter tabs
+    const resultCards = Array.from(document.querySelectorAll(".result-card"));
+    document.querySelectorAll(".filter-tab").forEach(tab => {
+        tab.addEventListener("click", () => {
+            document.querySelectorAll(".filter-tab").forEach(t => t.classList.remove("active"));
+            tab.classList.add("active");
+            const filter = tab.dataset.filter;
+            resultCards.forEach(card => {
+                card.hidden = filter !== "all" && card.dataset.type !== filter;
+            });
+        });
+    });
+</script>
 
 </body>
 </html>

@@ -10,7 +10,7 @@
 
     <link rel="stylesheet" href="/static/auth.css">
 
-</head
+</head>
 
 <body>
 
@@ -25,6 +25,15 @@
         </div>
 
         <div class="nav-right">
+            <div class="nav-links">
+                <a href="/dashboard" class="nav-link active">Dashboard</a>
+                <a href="/history" class="nav-link">
+                    Interview History
+                    {% if completed_count %}
+                    <span class="nav-badge">{{ completed_count }}</span>
+                    {% endif %}
+                </a>
+            </div>
             <div class="user-name">{{ user.name }}</div>
 
             <a href="/logout" class="logout-btn">
@@ -38,7 +47,7 @@
     <main class="dashboard-content">
 
         <!-- RESUME UPLOAD CARD -->
-        <div class="setup-card">
+        <div class="setup-card fade-in-card">
 
             <div class="section-title">
 
@@ -47,7 +56,7 @@
                 <div>
                     <h2>Upload Your Resume</h2>
                     <p>
-                        Upload your resume to create a personalized interview.
+                        Upload your resume to create a personalized interview with MCQ, Theory, and Coding questions.
                     </p>
                 </div>
 
@@ -56,7 +65,11 @@
             <!-- SUCCESS MESSAGE -->
             {% if success or uploaded %}
             <div class="success-message">
-                ✓ {{ success or "Resume uploaded successfully!" }}
+                ✓ {{ success or "Resume uploaded successfully! Ready for your next interview." }}
+            </div>
+            {% elif has_resume %}
+            <div class="info-message">
+                📄 A resume is uploaded and ready for your next interview. Upload another file anytime to replace it.
             </div>
             {% endif %}
 
@@ -81,7 +94,7 @@
 
                     <strong>Choose your resume</strong>
 
-                    <small>PDF, DOC or DOCX</small>
+                    <small>PDF, DOC or DOCX (up to 10 MB)</small>
 
                     <span id="fileName"></span>
 
@@ -101,7 +114,7 @@
         </div>
 
         <!-- INTERVIEW SETUP CARD -->
-        <div class="setup-card">
+        <div class="setup-card fade-in-card">
 
             <div class="section-title">
 
@@ -110,7 +123,7 @@
                 <div>
                     <h2>Interview Setup</h2>
                     <p>
-                        Select your interview difficulty and interview type.
+                        Select your interview difficulty and topic. Includes MCQ, Theory, and Coding challenges.
                     </p>
                 </div>
 
@@ -120,6 +133,7 @@
                 action="/start-interview"
                 method="post"
                 class="interview-form"
+                id="startInterviewForm"
             >
 
                 <!-- DIFFICULTY -->
@@ -150,7 +164,7 @@
                 </div>
 
                 <!-- START INTERVIEW -->
-                <button type="submit" class="start-btn">
+                <button type="submit" class="start-btn" id="startInterviewBtn">
                     Start Interview
                     <span>→</span>
                 </button>
@@ -163,7 +177,7 @@
 
 </div>
 
-<!-- AUTO-UPLOAD SELECTED RESUME -->
+<!-- AUTO-UPLOAD SELECTED RESUME & LOADING STATE -->
 <script>
     const resumeInput = document.getElementById("resume");
     const resumeForm = document.getElementById("resumeForm");
@@ -189,6 +203,13 @@
         fileName.textContent = file.name;
 
         resumeForm.requestSubmit();
+    });
+
+    const startForm = document.getElementById("startInterviewForm");
+    const startBtn = document.getElementById("startInterviewBtn");
+    startForm.addEventListener("submit", function () {
+        startBtn.disabled = true;
+        startBtn.innerHTML = "Generating Questions (MCQ, Theory & Coding)...";
     });
 </script>
 

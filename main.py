@@ -19,7 +19,7 @@ from fastapi import (
     UploadFile,
     HTTPException,
 )
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -27,6 +27,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from models import Base, User, InterviewSession
+from migrations.add_scoring_and_question_types import ensure_schema_updated
+from evaluator import evaluate_interview, execute_python_code
 from test_groq import get_interview_questions
 
 from pypdf import PdfReader
@@ -103,7 +105,7 @@ SessionLocal = sessionmaker(
     autocommit=False,
 )
 
-Base.metadata.create_all(bind=engine)
+ensure_schema_updated(engine)
 
 
 # =========================
@@ -130,7 +132,7 @@ if not SECRET_KEY:
     raise RuntimeError("JWT secret key is empty")
 
 ALGORITHM = "HS256"
-TOKEN_MINUTES = 30
+TOKEN_MINUTES = 120
 
 # Signed token used to identify the quiz at submission time.
 quiz_serializer = URLSafeTimedSerializer(
@@ -216,32 +218,17 @@ def get_latest_resume_text(user_id: int):
     except OSError:
         pass
     return text
-    """Read the most recently modified readable resume for a user."""
 
+
+def has_pending_resume(user_id: int) -> bool:
+    """Return True if the user has an uploaded resume ready for the next interview."""
     user_folder = RESUME_FOLDER / str(user_id)
-
     if not user_folder.exists():
-        return None
-
-    files = [
-        path
+        return False
+    return any(
+        path.is_file() and path.suffix.lower() in {".pdf", ".docx"}
         for path in user_folder.iterdir()
-        if path.is_file()
-        and path.suffix.lower() in {".pdf", ".docx"}
-    ]
-
-    if not files:
-        return None
-
-    latest_file = max(
-        files,
-        key=lambda path: path.stat().st_mtime,
     )
-
-    try:
-        return extract_resume_text(latest_file)
-    except (ValueError, OSError):
-        return None
 
 
 # =========================
@@ -481,6 +468,19 @@ def dashboard(request: Request):
             status_code=303,
         )
 
+    db = SessionLocal()
+    try:
+        completed_count = (
+            db.query(InterviewSession)
+            .filter(
+                InterviewSession.user_id == user.id,
+                InterviewSession.is_completed.is_(True),
+            )
+            .count()
+        )
+    finally:
+        db.close()
+
     return templates.TemplateResponse(
         request=request,
         name="dashboard.html",
@@ -489,6 +489,8 @@ def dashboard(request: Request):
             "uploaded": (
                 request.query_params.get("uploaded") == "1"
             ),
+            "has_resume": has_pending_resume(user.id),
+            "completed_count": completed_count,
         },
     )
 
@@ -661,17 +663,12 @@ def start_interview(
     # Read resume text if a readable PDF/DOCX is available.
     resume_text = get_latest_resume_text(user.id)
 
-    # This call uses the current function signature in test_groq.py.
-    # It generates questions from interview type and difficulty.
-    # To use resume_text for personalized questions, update
-    # test_groq.py to accept a resume_text argument.
     try:
         data = get_interview_questions(
-        difficulty=difficulty,
-        interview_type=interview_type,
-        resume_text=resume_text,
-    )
-
+            difficulty=difficulty,
+            interview_type=interview_type,
+            resume_text=resume_text,
+        )
     except Exception as e:
         print("GROQ ERROR:", repr(e))
 
@@ -679,6 +676,7 @@ def start_interview(
             status_code=502,
             detail="Could not generate interview questions",
         )
+
     questions = (
         data.get("questions", [])
         if isinstance(data, dict)
@@ -697,60 +695,94 @@ def start_interview(
     answers_data = {}
     public_questions = []
 
-    for index, question in enumerate(questions, start=1):
+    mcq_max = 0.0
+    theory_max = 0.0
+    coding_max = 0.0
+
+    for question in questions:
         if not isinstance(question, dict):
             raise HTTPException(
                 status_code=502,
                 detail="Invalid question format",
             )
 
-        required_fields = {
-            "question_number",
-            "question",
-            "options",
-            "answer",
-        }
-
-        if not required_fields.issubset(question.keys()):
+        q_type = str(question.get("type", "mcq")).strip().lower()
+        number = str(question.get("question_number", ""))
+        if not number or not question.get("question"):
             raise HTTPException(
                 status_code=502,
                 detail="A question is missing required fields",
             )
 
-        number = str(question["question_number"])
-        options = question["options"]
-        answer = question["answer"]
+        if q_type == "mcq":
+            options = question.get("options")
+            answer = question.get("answer")
+            if not isinstance(options, dict) or set(options) != {"A", "B", "C", "D"}:
+                raise HTTPException(
+                    status_code=502,
+                    detail="Each MCQ must have options A, B, C and D",
+                )
+            if answer not in {"A", "B", "C", "D"}:
+                raise HTTPException(
+                    status_code=502,
+                    detail="Invalid correct answer",
+                )
+            max_marks = float(question.get("max_marks", 1))
+            mcq_max += max_marks
+            options_data[number] = options
+            answers_data[number] = answer
+            public_questions.append({
+                "question_number": question["question_number"],
+                "type": "mcq",
+                "question": question["question"],
+                "options": options,
+                "max_marks": int(max_marks),
+            })
 
-        if not isinstance(options, dict) or set(options) != {
-            "A", "B", "C", "D"
-        }:
+        elif q_type == "theory":
+            max_marks = float(question.get("max_marks", 5))
+            theory_max += max_marks
+            answers_data[number] = {
+                "expected_key_points": question.get("expected_key_points", []),
+                "sample_answer": question.get("sample_answer", ""),
+            }
+            public_questions.append({
+                "question_number": question["question_number"],
+                "type": "theory",
+                "question": question["question"],
+                "max_marks": int(max_marks),
+            })
+
+        elif q_type == "coding":
+            max_marks = float(question.get("max_marks", 10))
+            coding_max += max_marks
+            test_cases = question.get("test_cases", [])
+            answers_data[number] = {
+                "function_name": question.get("function_name", "solve"),
+                "test_cases": test_cases,
+                "sample_solution": question.get("sample_solution", ""),
+            }
+            public_questions.append({
+                "question_number": question["question_number"],
+                "type": "coding",
+                "title": question.get("title", f"Coding Challenge {number}"),
+                "question": question["question"],
+                "language": question.get("language", "python"),
+                "function_name": question.get("function_name", "solve"),
+                "starter_code": question.get("starter_code", ""),
+                "sample_tests": test_cases[:2],
+                "max_marks": int(max_marks),
+            })
+
+        else:
             raise HTTPException(
                 status_code=502,
-                detail="Each question must have options A, B, C and D",
+                detail=f"Unsupported question type: {q_type}",
             )
 
-        if answer not in {"A", "B", "C", "D"}:
-            raise HTTPException(
-                status_code=502,
-                detail="Invalid correct answer",
-            )
+        questions_data.append(question)
 
-        # Do not send correct answers to the browser before submission.
-        public_question = {
-            "question_number": question["question_number"],
-            "question": question["question"],
-            "options": options,
-        }
-
-        public_questions.append(public_question)
-
-        questions_data.append({
-            "question_number": question["question_number"],
-            "question": question["question"],
-        })
-
-        options_data[number] = options
-        answers_data[number] = answer
+    total_max = mcq_max + theory_max + coding_max
 
     # Create a separate database record for every interview.
     db = SessionLocal()
@@ -764,6 +796,20 @@ def start_interview(
             options_json=options_data,
             answers_json=answers_data,
             user_answers_json={},
+            total_questions=len(questions_data),
+            correct_answers=0,
+            score=0.0,
+            max_score=total_max,
+            mcq_score=0.0,
+            mcq_max_score=mcq_max,
+            theory_score=0.0,
+            theory_max_score=theory_max,
+            coding_score=0.0,
+            coding_max_score=coding_max,
+            percentage=0.0,
+            evaluations_json=[],
+            summary_json={},
+            is_completed=False,
             created_at=datetime.utcnow(),
         )
 
@@ -780,12 +826,10 @@ def start_interview(
     finally:
         db.close()
 
-    # The signed token contains the correct answers for server-side
-    # checking. The HTML only receives public_questions.
+    # Signed token ties submission to the logged-in user and DB session.
     quiz_token = quiz_serializer.dumps({
         "user_id": user.id,
         "session_id": interview_id,
-        "questions": questions,
         "difficulty": difficulty,
         "interview_type": interview_type,
     })
@@ -799,8 +843,112 @@ def start_interview(
             "interview_type": interview_type,
             "questions": public_questions,
             "quiz_token": quiz_token,
+            "total_max_score": int(total_max),
         },
     )
+
+
+# =========================
+# RUN CODING SAMPLE TESTS API
+# =========================
+
+@app.post("/run-code")
+async def run_code(request: Request):
+    user = get_current_user(request)
+    if not user:
+        return JSONResponse({"detail": "Authentication required"}, status_code=401)
+
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload")
+
+    quiz_token = body.get("quiz_token")
+    question_number = body.get("question_number")
+    code = str(body.get("code", ""))
+
+    if not isinstance(quiz_token, str):
+        raise HTTPException(status_code=400, detail="Missing quiz token")
+
+    try:
+        quiz = quiz_serializer.loads(quiz_token, max_age=7200)
+    except (BadSignature, TypeError):
+        raise HTTPException(status_code=400, detail="Invalid or expired quiz token")
+
+    if quiz.get("user_id") != user.id:
+        raise HTTPException(status_code=403, detail="Unauthorized session")
+
+    interview_id = quiz.get("session_id")
+    db = SessionLocal()
+    try:
+        interview = (
+            db.query(InterviewSession)
+            .filter(
+                InterviewSession.id == interview_id,
+                InterviewSession.user_id == user.id,
+            )
+            .first()
+        )
+        if interview is None:
+            raise HTTPException(status_code=404, detail="Interview not found")
+
+        target_q = next(
+            (
+                q
+                for q in (interview.questions_json or [])
+                if str(q.get("question_number")) == str(question_number)
+                and q.get("type") == "coding"
+            ),
+            None,
+        )
+    finally:
+        db.close()
+
+    if target_q is None:
+        raise HTTPException(status_code=404, detail="Coding question not found")
+
+    sample_tests = (target_q.get("test_cases") or [])[:2]
+    exec_result = execute_python_code(
+        code=code,
+        function_name=target_q.get("function_name", "solve"),
+        test_cases=sample_tests,
+    )
+    return JSONResponse(exec_result)
+
+
+def _build_results_context(user: User, interview: InterviewSession) -> dict:
+    """Build template context for results.html from a persisted InterviewSession."""
+    completed_dt = interview.completed_at or interview.created_at
+    summary = interview.summary_json or {}
+    return {
+        "user": user,
+        "session_id": interview.id,
+        "results": interview.evaluations_json or [],
+        "score": round(interview.score or 0.0, 2),
+        "max_score": round(interview.max_score or 0.0, 2),
+        "total": interview.total_questions or 0,
+        "correct_answers": interview.correct_answers or 0,
+        "mcq_score": round(interview.mcq_score or 0.0, 2),
+        "mcq_max_score": round(interview.mcq_max_score or 0.0, 2),
+        "theory_score": round(interview.theory_score or 0.0, 2),
+        "theory_max_score": round(interview.theory_max_score or 0.0, 2),
+        "coding_score": round(interview.coding_score or 0.0, 2),
+        "coding_max_score": round(interview.coding_max_score or 0.0, 2),
+        "percentage": round(interview.percentage or 0.0, 2),
+        "difficulty": interview.difficulty,
+        "interview_type": interview.interview_type,
+        "completed_at": (
+            completed_dt.strftime("%b %d, %Y at %I:%M %p")
+            if completed_dt
+            else ""
+        ),
+        "summary": {
+            "performance_feedback": summary.get("performance_feedback", ""),
+            "strengths": summary.get("strengths", []),
+            "weaknesses": summary.get("weaknesses", []),
+            "suggestions": summary.get("suggestions", []),
+        },
+    }
 
 
 # =========================
@@ -832,7 +980,7 @@ async def submit_interview(request: Request):
     try:
         quiz = quiz_serializer.loads(
             quiz_token,
-            max_age=3600,
+            max_age=7200,
         )
     except (BadSignature, TypeError):
         raise HTTPException(
@@ -846,51 +994,13 @@ async def submit_interview(request: Request):
             detail="This interview belongs to another user",
         )
 
-    questions = quiz.get("questions", [])
     interview_id = quiz.get("session_id")
-
-    if not questions or not interview_id:
+    if not interview_id:
         raise HTTPException(
             status_code=400,
             detail="Invalid interview data",
         )
 
-    user_answers = {}
-    results = []
-    score = 0
-    print(questions)
-    for question in questions:
-        number = question["question_number"]
-        selected = form.get(f"answer_{number}")
-
-        if selected not in {"A", "B", "C", "D"}:
-            selected = None
-
-        correct = question["answer"]
-        is_correct = selected == correct
-
-        if is_correct:
-            score += 1
-
-        user_answers[str(number)] = selected
-
-        results.append({
-            "question_number": number,
-            "question": question["question"],
-            "options": question["options"],
-            "selected_answer": selected,
-            "correct_answer": correct,
-            "is_correct": is_correct,
-            "explanation": question.get("explanation", ""),
-        })
-
-    total = len(questions)
-    percentage = round(
-        score * 100 / total,
-        2,
-    ) if total else 0
-
-    # Update only the interview belonging to this user.
     db = SessionLocal()
 
     try:
@@ -905,8 +1015,60 @@ async def submit_interview(request: Request):
                 detail="Interview not found",
             )
 
+        if interview.is_completed:
+            return RedirectResponse(
+                f"/history/{interview.id}",
+                status_code=303,
+            )
+
+        questions = interview.questions_json or []
+        if not questions:
+            raise HTTPException(
+                status_code=400,
+                detail="Interview has no questions",
+            )
+
+        user_answers = {}
+        for question in questions:
+            number = question["question_number"]
+            q_type = question.get("type", "mcq")
+            raw_val = form.get(f"answer_{number}")
+            if q_type == "mcq":
+                user_answers[str(number)] = (
+                    raw_val if raw_val in {"A", "B", "C", "D"} else None
+                )
+            else:
+                user_answers[str(number)] = (
+                    str(raw_val) if raw_val is not None else ""
+                )
+
+        evaluation = evaluate_interview(
+            questions=questions,
+            user_answers=user_answers,
+            difficulty=interview.difficulty,
+            interview_type=interview.interview_type,
+        )
+
         interview.user_answers_json = user_answers
+        interview.total_questions = evaluation["total_questions"]
+        interview.correct_answers = evaluation["correct_answers"]
+        interview.score = evaluation["score"]
+        interview.max_score = evaluation["max_score"]
+        interview.mcq_score = evaluation["mcq_score"]
+        interview.mcq_max_score = evaluation["mcq_max_score"]
+        interview.theory_score = evaluation["theory_score"]
+        interview.theory_max_score = evaluation["theory_max_score"]
+        interview.coding_score = evaluation["coding_score"]
+        interview.coding_max_score = evaluation["coding_max_score"]
+        interview.percentage = evaluation["percentage"]
+        interview.evaluations_json = evaluation["evaluations"]
+        interview.summary_json = evaluation["summary"]
+        interview.is_completed = True
+        interview.completed_at = datetime.utcnow()
+
         db.commit()
+        db.refresh(interview)
+        context = _build_results_context(user, interview)
 
     except Exception:
         db.rollback()
@@ -918,13 +1080,135 @@ async def submit_interview(request: Request):
     return templates.TemplateResponse(
         request=request,
         name="results.html",
+        context=context,
+    )
+
+
+# =========================
+# INTERVIEW HISTORY DASHBOARD
+# =========================
+
+@app.get("/history", response_class=HTMLResponse)
+def interview_history(request: Request):
+    user = get_current_user(request)
+
+    if not user:
+        return RedirectResponse(
+            "/login",
+            status_code=303,
+        )
+
+    db = SessionLocal()
+    try:
+        completed_sessions = (
+            db.query(InterviewSession)
+            .filter(
+                InterviewSession.user_id == user.id,
+                InterviewSession.is_completed.is_(True),
+            )
+            .order_by(
+                InterviewSession.completed_at.desc(),
+                InterviewSession.id.desc(),
+            )
+            .all()
+        )
+    finally:
+        db.close()
+
+    total_attempts = len(completed_sessions)
+    percentages = [round(s.percentage or 0.0, 2) for s in completed_sessions]
+    average_percentage = round(sum(percentages) / total_attempts, 1) if total_attempts else 0.0
+    best_percentage = round(max(percentages), 1) if total_attempts else 0.0
+    latest_percentage = round(percentages[0], 1) if total_attempts else 0.0
+
+    def _category_avg(score_attr: str, max_attr: str) -> float:
+        ratios = [
+            (getattr(s, score_attr) / getattr(s, max_attr)) * 100.0
+            for s in completed_sessions
+            if (getattr(s, max_attr) or 0) > 0
+        ]
+        return round(sum(ratios) / len(ratios), 1) if ratios else 0.0
+
+    mcq_avg_pct = _category_avg("mcq_score", "mcq_max_score")
+    theory_avg_pct = _category_avg("theory_score", "theory_max_score")
+    coding_avg_pct = _category_avg("coding_score", "coding_max_score")
+
+    sessions_view = []
+    for idx, s in enumerate(completed_sessions):
+        attempt_num = total_attempts - idx
+        dt = s.completed_at or s.created_at
+        sessions_view.append({
+            "id": s.id,
+            "attempt_number": attempt_num,
+            "interview_type": s.interview_type,
+            "difficulty": s.difficulty,
+            "date_str": dt.strftime("%b %d, %Y") if dt else "",
+            "time_str": dt.strftime("%I:%M %p") if dt else "",
+            "total_questions": s.total_questions,
+            "correct_answers": s.correct_answers,
+            "score": round(s.score or 0.0, 2),
+            "max_score": round(s.max_score or 0.0, 2),
+            "mcq_score": round(s.mcq_score or 0.0, 2),
+            "mcq_max_score": round(s.mcq_max_score or 0.0, 2),
+            "theory_score": round(s.theory_score or 0.0, 2),
+            "theory_max_score": round(s.theory_max_score or 0.0, 2),
+            "coding_score": round(s.coding_score or 0.0, 2),
+            "coding_max_score": round(s.coding_max_score or 0.0, 2),
+            "percentage": round(s.percentage or 0.0, 1),
+        })
+
+    chart_points = list(reversed(sessions_view))
+
+    return templates.TemplateResponse(
+        request=request,
+        name="history.html",
         context={
             "user": user,
-            "results": results,
-            "score": score,
-            "total": total,
-            "percentage": percentage,
-            "difficulty": quiz.get("difficulty", ""),
-            "interview_type": quiz.get("interview_type", ""),
+            "sessions": sessions_view,
+            "chart_points": chart_points,
+            "total_attempts": total_attempts,
+            "average_percentage": average_percentage,
+            "best_percentage": best_percentage,
+            "latest_percentage": latest_percentage,
+            "mcq_avg_pct": mcq_avg_pct,
+            "theory_avg_pct": theory_avg_pct,
+            "coding_avg_pct": coding_avg_pct,
         },
+    )
+
+
+@app.get("/history/{session_id}", response_class=HTMLResponse)
+def interview_history_detail(request: Request, session_id: int):
+    user = get_current_user(request)
+
+    if not user:
+        return RedirectResponse(
+            "/login",
+            status_code=303,
+        )
+
+    db = SessionLocal()
+    try:
+        interview = (
+            db.query(InterviewSession)
+            .filter(
+                InterviewSession.id == session_id,
+                InterviewSession.user_id == user.id,
+                InterviewSession.is_completed.is_(True),
+            )
+            .first()
+        )
+        if interview is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Interview record not found",
+            )
+        context = _build_results_context(user, interview)
+    finally:
+        db.close()
+
+    return templates.TemplateResponse(
+        request=request,
+        name="results.html",
+        context=context,
     )

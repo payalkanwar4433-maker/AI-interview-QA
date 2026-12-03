@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AI Interview - DocuAI</title>
     <link rel="stylesheet" href="/static/interview.css">
-
 </head>
 <body class="interview">
 
@@ -15,47 +13,76 @@
         <div class="logo">D</div>
         <h2>DocuAI</h2>
     </div>
-    <div class="user-info">Welcome, {{ user.name }}</div>
+    <div class="nav-actions">
+        <a href="/dashboard" class="nav-pill">Dashboard</a>
+        <a href="/history" class="nav-pill">History</a>
+        <div class="user-info">Welcome, {{ user.name }}</div>
+    </div>
 </header>
 
 <main class="container">
 
     <section class="page-heading">
-        <div class="heading-tag">AI POWERED ASSESSMENT</div>
+        <div class="heading-tag">AI POWERED MULTI-FORMAT ASSESSMENT</div>
         <h1>AI Interview</h1>
-        <p>Test your knowledge and improve your interview skills.</p>
+        <p>Complete the Multiple Choice, Theory, and Coding questions tailored to your profile.</p>
 
         <div class="interview-details">
             <span>Difficulty: {{ difficulty|title }}</span>
-            <span>Type: {{ interview_type|title }}</span>
+            <span>Type: {{ interview_type }}</span>
+            <span>Total Questions: {{ questions|length }}</span>
+            {% if total_max_score %}
+            <span>Max Score: {{ total_max_score }} Marks</span>
+            {% endif %}
         </div>
     </section>
 
-    <form action="/submit-interview" method="post" class="quiz-form"
-          id="quizForm">
+    <form action="/submit-interview" method="post" class="quiz-form" id="quizForm">
 
-        <input type="hidden" name="quiz_token" value="{{ quiz_token }}">
+        <input type="hidden" name="quiz_token" id="quizToken" value="{{ quiz_token }}">
 
         <section class="progress-card">
             <div class="progress-info">
-                <span id="questionRange">Questions</span>
-                <span id="answeredCount">0/15 Answered</span>
+                <span id="questionRange">Progress</span>
+                <span id="answeredCount">0/{{ questions|length }} Answered</span>
             </div>
             <div class="progress-track">
                 <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <div class="section-filter-tabs" role="tablist">
+                <button type="button" class="filter-tab active" data-filter="all">All ({{ questions|length }})</button>
+                <button type="button" class="filter-tab" data-filter="mcq">MCQ</button>
+                <button type="button" class="filter-tab" data-filter="theory">Theory</button>
+                <button type="button" class="filter-tab" data-filter="coding">Coding</button>
             </div>
         </section>
 
         <div id="questionContainer">
             {% for q in questions %}
-            <section class="question-card" data-index="{{ loop.index0 }}">
+            {% set q_type = q.type|default('mcq') %}
+            <section class="question-card" data-index="{{ loop.index0 }}" data-type="{{ q_type }}">
 
-                <div class="question-number">
-                    QUESTION {{ q.question_number }}
+                <div class="question-meta">
+                    <div class="question-number">
+                        QUESTION {{ q.question_number }}
+                    </div>
+                    <div class="question-badges">
+                        <span class="type-badge type-{{ q_type }}">
+                            {% if q_type == 'mcq' %}MCQ
+                            {% elif q_type == 'theory' %}Theory
+                            {% else %}Coding{% endif %}
+                        </span>
+                        <span class="marks-badge">{{ q.max_marks|default(1) }} Mark{{ 's' if (q.max_marks|default(1)) != 1 else '' }}</span>
+                    </div>
                 </div>
+
+                {% if q_type == 'coding' and q.title %}
+                <h2 class="coding-title">{{ q.title }}</h2>
+                {% endif %}
 
                 <h3>{{ q.question }}</h3>
 
+                {% if q_type == 'mcq' %}
                 <div class="options">
                     {% for key, value in q.options.items() %}
                     <label class="option">
@@ -70,47 +97,236 @@
                     {% endfor %}
                 </div>
 
+                {% elif q_type == 'theory' %}
+                <div class="theory-input-wrap">
+                    <label class="input-hint" for="answer_{{ q.question_number }}">
+                        Write a clear, structured explanation covering key concepts and examples:
+                    </label>
+                    <textarea
+                        id="answer_{{ q.question_number }}"
+                        name="answer_{{ q.question_number }}"
+                        class="theory-textarea"
+                        rows="6"
+                        placeholder="Type your detailed theory answer here..."
+                    ></textarea>
+                    <div class="char-counter" data-for="answer_{{ q.question_number }}">0 characters</div>
+                </div>
+
+                {% elif q_type == 'coding' %}
+                <div class="coding-workspace">
+                    <div class="coding-toolbar">
+                        <span class="lang-pill">Python 3 &bull; Function: <code>{{ q.function_name }}(...)</code></span>
+                        <button
+                            type="button"
+                            class="run-code-btn"
+                            data-question="{{ q.question_number }}"
+                        >
+                            ▶ Run Sample Tests
+                        </button>
+                    </div>
+
+                    {% if q.sample_tests %}
+                    <div class="sample-tests-box">
+                        <div class="sample-tests-title">Sample Test Cases</div>
+                        <div class="sample-tests-grid">
+                            {% for tc in q.sample_tests %}
+                            <div class="sample-test-item">
+                                <span class="sample-label">{{ tc.description or ('Case ' ~ loop.index) }}</span>
+                                <div><strong>Input args:</strong> <code>{{ tc.args }}</code></div>
+                                <div><strong>Expected:</strong> <code>{{ tc.expected }}</code></div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <textarea
+                        id="answer_{{ q.question_number }}"
+                        name="answer_{{ q.question_number }}"
+                        class="code-editor"
+                        rows="11"
+                        spellcheck="false"
+                        data-starter="{{ q.starter_code|e }}"
+                    >{{ q.starter_code }}</textarea>
+
+                    <div class="run-output" id="run_output_{{ q.question_number }}" hidden></div>
+                </div>
+                {% endif %}
+
             </section>
             {% endfor %}
         </div>
 
-        <button type="submit" class="nav-btn submit-btn">Submit Interview</button>
+        <button type="submit" class="nav-btn submit-btn" id="submitInterviewBtn">
+            Submit Interview &amp; Evaluate
+        </button>
 
         <p class="footer-note">
-            Your answers are preserved while navigating between questions.
+            Coding submissions are executed safely against test cases; Theory responses are evaluated by AI for relevance, correctness, and completeness.
         </p>
 
     </form>
 </main>
 
+<div class="eval-overlay" id="evalOverlay" hidden>
+    <div class="eval-modal">
+        <div class="eval-spinner"></div>
+        <h3>Evaluating Your Interview</h3>
+        <p>Checking MCQ answers, running Coding test cases in a secure sandbox, and grading Theory responses...</p>
+    </div>
+</div>
 
-    <script>
-        const cards = Array.from(document.querySelectorAll(".question-card"));
-        const totalQuestions = cards.length;
+<script>
+    const cards = Array.from(document.querySelectorAll(".question-card"));
+    const totalQuestions = cards.length;
+    const answeredCount = document.getElementById("answeredCount");
+    const progressFill = document.getElementById("progressFill");
+    const quizForm = document.getElementById("quizForm");
+    const quizToken = document.getElementById("quizToken").value;
 
-        const answeredCount = document.getElementById("answeredCount");
-        const progressFill = document.getElementById("progressFill");
-
-        function updateProgress() {
-            const answered = cards.filter(card =>
-                card.querySelector('input[type="radio"]:checked')
-            ).length;
-
-            answeredCount.textContent = `${answered}/${totalQuestions} Answered`;
-            const percentage = totalQuestions ? (answered / totalQuestions) * 100 : 0;
-            progressFill.style.width = `${percentage}%`;
+    function isCardAnswered(card) {
+        const type = card.dataset.type;
+        if (type === "mcq") {
+            return Boolean(card.querySelector('input[type="radio"]:checked'));
         }
+        if (type === "theory") {
+            const ta = card.querySelector("textarea.theory-textarea");
+            return Boolean(ta && ta.value.trim().length >= 3);
+        }
+        if (type === "coding") {
+            const ed = card.querySelector("textarea.code-editor");
+            if (!ed) return false;
+            const current = ed.value.trim();
+            const starter = (ed.dataset.starter || "").trim();
+            return current.length > 0 && current !== starter;
+        }
+        return false;
+    }
 
-        // Update progress when an answer is selected
-        document.getElementById("quizForm").addEventListener("change", event => {
-            if (event.target.matches('input[type="radio"]')) {
-                updateProgress();
+    function updateProgress() {
+        const answered = cards.filter(isCardAnswered).length;
+        answeredCount.textContent = `${answered}/${totalQuestions} Answered`;
+        const percentage = totalQuestions ? (answered / totalQuestions) * 100 : 0;
+        progressFill.style.width = `${percentage}%`;
+    }
+
+    // Character counters for theory textareas
+    document.querySelectorAll("textarea.theory-textarea").forEach(ta => {
+        const counter = document.querySelector(`.char-counter[data-for="${ta.id}"]`);
+        ta.addEventListener("input", () => {
+            if (counter) {
+                counter.textContent = `${ta.value.length} characters`;
+            }
+            updateProgress();
+        });
+    });
+
+    // Tab indentation + progress tracking for coding editors
+    document.querySelectorAll("textarea.code-editor").forEach(ed => {
+        ed.addEventListener("keydown", e => {
+            if (e.key === "Tab") {
+                e.preventDefault();
+                const start = ed.selectionStart;
+                const end = ed.selectionEnd;
+                ed.value = ed.value.substring(0, start) + "    " + ed.value.substring(end);
+                ed.selectionStart = ed.selectionEnd = start + 4;
             }
         });
+        ed.addEventListener("input", updateProgress);
+    });
 
-        // Initialize progress on page load
-        updateProgress();
-    </script>
+    quizForm.addEventListener("change", event => {
+        if (event.target.matches('input[type="radio"]')) {
+            updateProgress();
+        }
+    });
+
+    // Section filter tabs
+    document.querySelectorAll(".filter-tab").forEach(tab => {
+        tab.addEventListener("click", () => {
+            document.querySelectorAll(".filter-tab").forEach(t => t.classList.remove("active"));
+            tab.classList.add("active");
+            const filter = tab.dataset.filter;
+            cards.forEach(card => {
+                card.hidden = filter !== "all" && card.dataset.type !== filter;
+            });
+        });
+    });
+
+    // Run Sample Tests via /run-code
+    document.querySelectorAll(".run-code-btn").forEach(btn => {
+        btn.addEventListener("click", async () => {
+            const qNum = btn.dataset.question;
+            const editor = document.getElementById(`answer_${qNum}`);
+            const outputBox = document.getElementById(`run_output_${qNum}`);
+            if (!editor || !outputBox) return;
+
+            btn.disabled = true;
+            btn.textContent = "Running...";
+            outputBox.hidden = false;
+            outputBox.innerHTML = '<div class="run-status">Executing code in sandbox...</div>';
+
+            try {
+                const res = await fetch("/run-code", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        quiz_token: quizToken,
+                        question_number: Number(qNum),
+                        code: editor.value
+                    })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    outputBox.innerHTML = `<div class="run-error">${data.detail || "Execution failed"}</div>`;
+                } else {
+                    const summaryCls = data.passed_count === data.total_tests && data.valid ? "run-pass" : "run-fail";
+                    let html = `<div class="run-summary ${summaryCls}">Sample Tests: ${data.passed_count} / ${data.total_tests} Passed</div>`;
+                    if (data.execution_error) {
+                        html += `<div class="run-error">${escapeHtml(data.execution_error)}</div>`;
+                    }
+                    if (Array.isArray(data.test_results) && data.test_results.length) {
+                        html += '<div class="run-cases">';
+                        for (const tc of data.test_results) {
+                            const statusCls = tc.passed ? "case-pass" : "case-fail";
+                            const statusText = tc.passed ? "PASS" : "FAIL";
+                            html += `
+                                <div class="run-case ${statusCls}">
+                                    <span class="case-badge">${statusText}</span>
+                                    <span><strong>${escapeHtml(tc.description || "Test")}</strong></span>
+                                    <span>Expected: <code>${escapeHtml(JSON.stringify(tc.expected))}</code></span>
+                                    <span>Got: <code>${escapeHtml(tc.error ? tc.error : JSON.stringify(tc.actual))}</code></span>
+                                </div>
+                            `;
+                        }
+                        html += "</div>";
+                    }
+                    outputBox.innerHTML = html;
+                }
+            } catch (err) {
+                outputBox.innerHTML = '<div class="run-error">Network error while running tests.</div>';
+            } finally {
+                btn.disabled = false;
+                btn.textContent = "▶ Run Sample Tests";
+            }
+        });
+    });
+
+    function escapeHtml(str) {
+        return String(str)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
+
+    quizForm.addEventListener("submit", () => {
+        document.getElementById("submitInterviewBtn").disabled = true;
+        document.getElementById("evalOverlay").hidden = false;
+    });
+
+    updateProgress();
+</script>
 
 </body>
 </html>

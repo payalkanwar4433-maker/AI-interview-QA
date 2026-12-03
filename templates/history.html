@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interview History - DocuAI</title>
+    <link rel="stylesheet" href="/static/auth.css">
+</head>
+<body>
+
+<div class="dashboard-page">
+
+    <!-- NAVBAR -->
+    <nav class="dashboard-nav">
+        <div class="brand">
+            <div class="brand-icon">D</div>
+            <span>DocuAI</span>
+        </div>
+
+        <div class="nav-right">
+            <div class="nav-links">
+                <a href="/dashboard" class="nav-link">Dashboard</a>
+                <a href="/history" class="nav-link active">Interview History</a>
+            </div>
+            <div class="user-name">{{ user.name }}</div>
+            <a href="/logout" class="logout-btn">Logout</a>
+        </div>
+    </nav>
+
+    <main class="dashboard-content history-content">
+
+        <!-- HEADER BANNER -->
+        <section class="history-hero fade-in-card">
+            <div>
+                <div class="welcome-small">PERFORMANCE ANALYTICS</div>
+                <h1>Interview History</h1>
+                <p>Track your progress across MCQ, Theory, and Coding interviews over time.</p>
+            </div>
+            <div class="hero-badge-pill">
+                <span>Candidate:</span>
+                <strong>{{ user.name }}</strong>
+            </div>
+        </section>
+
+        <!-- OVERVIEW STATS -->
+        <section class="stats-grid fade-in-card">
+            <div class="stat-card">
+                <span class="stat-label">Total Interviews</span>
+                <strong class="stat-value count-up" data-target="{{ total_attempts }}" data-suffix="">0</strong>
+                <small>Completed attempts</small>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">Average Score</span>
+                <strong class="stat-value count-up" data-target="{{ average_percentage }}" data-suffix="%">0%</strong>
+                <div class="mini-track">
+                    <div class="mini-fill" data-width="{{ average_percentage }}%"></div>
+                </div>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">Best Score</span>
+                <strong class="stat-value count-up" data-target="{{ best_percentage }}" data-suffix="%">0%</strong>
+                <div class="mini-track">
+                    <div class="mini-fill fill-best" data-width="{{ best_percentage }}%"></div>
+                </div>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">Latest Score</span>
+                <strong class="stat-value count-up" data-target="{{ latest_percentage }}" data-suffix="%">0%</strong>
+                <div class="mini-track">
+                    <div class="mini-fill fill-latest" data-width="{{ latest_percentage }}%"></div>
+                </div>
+            </div>
+        </section>
+
+        {% if sessions %}
+        <!-- PROGRESS CHART & CATEGORY BREAKDOWN -->
+        <section class="analytics-grid fade-in-card">
+            <div class="setup-card analytics-card">
+                <div class="card-head-row">
+                    <div>
+                        <h2>Score Progress Trend</h2>
+                        <p>Percentage across your previous interview attempts</p>
+                    </div>
+                    <span class="trend-pill">{{ total_attempts }} Attempt{{ 's' if total_attempts != 1 else '' }}</span>
+                </div>
+                <div class="chart-wrapper">
+                    <svg id="progressChart" viewBox="0 0 600 220" class="progress-svg" aria-label="Interview score progress chart"></svg>
+                </div>
+            </div>
+
+            <div class="setup-card analytics-card">
+                <div class="card-head-row">
+                    <div>
+                        <h2>Section Mastery</h2>
+                        <p>Average performance by question type</p>
+                    </div>
+                </div>
+                <div class="mastery-bars">
+                    <div class="mastery-item">
+                        <div class="mastery-label">
+                            <span>MCQ Questions</span>
+                            <strong>{{ mcq_avg_pct }}%</strong>
+                        </div>
+                        <div class="history-bar-track">
+                            <div class="history-bar-fill bar-mcq" data-width="{{ mcq_avg_pct }}%"></div>
+                        </div>
+                    </div>
+                    <div class="mastery-item">
+                        <div class="mastery-label">
+                            <span>Theory Questions</span>
+                            <strong>{{ theory_avg_pct }}%</strong>
+                        </div>
+                        <div class="history-bar-track">
+                            <div class="history-bar-fill bar-theory" data-width="{{ theory_avg_pct }}%"></div>
+                        </div>
+                    </div>
+                    <div class="mastery-item">
+                        <div class="mastery-label">
+                            <span>Coding Challenges</span>
+                            <strong>{{ coding_avg_pct }}%</strong>
+                        </div>
+                        <div class="history-bar-track">
+                            <div class="history-bar-fill bar-coding" data-width="{{ coding_avg_pct }}%"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- PREVIOUS INTERVIEW SCORES LIST -->
+        <section class="setup-card history-list-card fade-in-card">
+            <div class="card-head-row">
+                <div>
+                    <h2>Previous Interview Attempts</h2>
+                    <p>Click any attempt to inspect your submitted answers, test results, and AI feedback.</p>
+                </div>
+            </div>
+
+            <div class="attempts-list">
+                {% for s in sessions %}
+                <article class="attempt-card" style="animation-delay: {{ loop.index0 * 60 }}ms;">
+                    <div class="attempt-top">
+                        <div class="attempt-title-group">
+                            <span class="attempt-num">Attempt #{{ s.attempt_number }}</span>
+                            <h3>{{ s.interview_type }} Interview</h3>
+                            <span class="diff-badge diff-{{ s.difficulty|lower }}">{{ s.difficulty|title }}</span>
+                        </div>
+                        <div class="attempt-score-pill">
+                            <strong>{{ s.percentage }}%</strong>
+                            <span>{{ s.score }} / {{ s.max_score }}</span>
+                        </div>
+                    </div>
+
+                    <div class="attempt-meta">
+                        <span>📅 {{ s.date_str }} at {{ s.time_str }}</span>
+                        <span>📝 Total Questions: <strong>{{ s.total_questions }}</strong></span>
+                        <span>✓ Correct / Passed: <strong>{{ s.correct_answers }} / {{ s.total_questions }}</strong></span>
+                    </div>
+
+                    <div class="history-bar-track">
+                        <div class="history-bar-fill" data-width="{{ s.percentage }}%"></div>
+                    </div>
+
+                    <div class="attempt-bottom">
+                        <div class="category-chips">
+                            {% if s.mcq_max_score > 0 %}
+                            <span class="cat-chip chip-mcq">MCQ: {{ s.mcq_score }}/{{ s.mcq_max_score }}</span>
+                            {% endif %}
+                            {% if s.theory_max_score > 0 %}
+                            <span class="cat-chip chip-theory">Theory: {{ s.theory_score }}/{{ s.theory_max_score }}</span>
+                            {% endif %}
+                            {% if s.coding_max_score > 0 %}
+                            <span class="cat-chip chip-coding">Coding: {{ s.coding_score }}/{{ s.coding_max_score }}</span>
+                            {% endif %}
+                        </div>
+
+                        <a href="/history/{{ s.id }}" class="view-report-btn">
+                            View Full Result →
+                        </a>
+                    </div>
+                </article>
+                {% endfor %}
+            </div>
+        </section>
+
+        {% else %}
+        <!-- EMPTY STATE -->
+        <section class="setup-card empty-history fade-in-card">
+            <div class="empty-icon">📊</div>
+            <h2>No Completed Interviews Yet</h2>
+            <p>Upload your resume on the Dashboard and complete your first interview to see scores, progress charts, and detailed feedback here.</p>
+        </section>
+        {% endif %}
+
+        <!-- START NEW INTERVIEW BUTTON BELOW PREVIOUS SCORES -->
+        <div class="start-new-wrapper fade-in-card">
+            <a href="/dashboard" class="start-new-btn" id="startNewInterviewBtn">
+                Start New Interview
+                <span>→</span>
+            </a>
+        </div>
+
+    </main>
+
+</div>
+
+<script>
+    // Animate progress bars
+    requestAnimationFrame(() => {
+        document.querySelectorAll(".mini-fill, .history-bar-fill").forEach(el => {
+            el.style.width = el.dataset.width || "0%";
+        });
+    });
+
+    // Animate count-up numbers
+    document.querySelectorAll(".count-up").forEach(el => {
+        const target = parseFloat(el.dataset.target || "0");
+        const suffix = el.dataset.suffix || "";
+        const isFloat = String(el.dataset.target).includes(".");
+        const duration = 650;
+        const start = performance.now();
+
+        function step(now) {
+            const progress = Math.min(1, (now - start) / duration);
+            const eased = 1 - Math.pow(1 - progress, 3);
+            const val = target * eased;
+            el.textContent = (isFloat ? val.toFixed(1) : Math.round(val)) + suffix;
+            if (progress < 1) {
+                requestAnimationFrame(step);
+            } else {
+                el.textContent = (isFloat ? target.toFixed(1) : Math.round(target)) + suffix;
+            }
+        }
+        requestAnimationFrame(step);
+    });
+
+    // Render animated SVG Score Trend Chart
+    const chartPoints = {{ chart_points | tojson }};
+    const svg = document.getElementById("progressChart");
+    if (svg && Array.isArray(chartPoints) && chartPoints.length > 0) {
+        const W = 600, H = 220;
+        const padL = 44, padR = 24, padT = 22, padB = 34;
+        const plotW = W - padL - padR;
+        const plotH = H - padT - padB;
+        const ns = "http://www.w3.org/2000/svg";
+
+        // Gridlines at 0, 25, 50, 75, 100
+        [0, 25, 50, 75, 100].forEach(pct => {
+            const y = padT + plotH - (pct / 100) * plotH;
+            const line = document.createElementNS(ns, "line");
+            line.setAttribute("x1", padL);
+            line.setAttribute("x2", W - padR);
+            line.setAttribute("y1", y);
+            line.setAttribute("y2", y);
+            line.setAttribute("stroke", "#e8eef6");
+            line.setAttribute("stroke-width", "1");
+            svg.appendChild(line);
+
+            const label = document.createElementNS(ns, "text");
+            label.setAttribute("x", padL - 8);
+            label.setAttribute("y", y + 4);
+            label.setAttribute("text-anchor", "end");
+            label.setAttribute("fill", "#7b8a9e");
+            label.setAttribute("font-size", "11");
+            label.textContent = pct + "%";
+            svg.appendChild(label);
+        });
+
+        const coords = chartPoints.map((pt, i) => {
+            const x = chartPoints.length === 1
+                ? padL + plotW / 2
+                : padL + (i / (chartPoints.length - 1)) * plotW;
+            const y = padT + plotH - (Math.max(0, Math.min(100, pt.percentage)) / 100) * plotH;
+            return { x, y, pt };
+        });
+
+        // Gradient fill
+        const defs = document.createElementNS(ns, "defs");
+        const grad = document.createElementNS(ns, "linearGradient");
+        grad.setAttribute("id", "scoreAreaGrad");
+        grad.setAttribute("x1", "0");
+        grad.setAttribute("y1", "0");
+        grad.setAttribute("x2", "0");
+        grad.setAttribute("y2", "1");
+        const s1 = document.createElementNS(ns, "stop");
+        s1.setAttribute("offset", "0%");
+        s1.setAttribute("stop-color", "#4b72a8");
+        s1.setAttribute("stop-opacity", "0.28");
+        const s2 = document.createElementNS(ns, "stop");
+        s2.setAttribute("offset", "100%");
+        s2.setAttribute("stop-color", "#4b72a8");
+        s2.setAttribute("stop-opacity", "0.02");
+        grad.appendChild(s1);
+        grad.appendChild(s2);
+        defs.appendChild(grad);
+        svg.appendChild(defs);
+
+        if (coords.length > 1) {
+            const linePath = coords.map((c, i) => (i === 0 ? "M" : "L") + `${c.x},${c.y}`).join(" ");
+            const areaPath = `${linePath} L${coords[coords.length - 1].x},${padT + plotH} L${coords[0].x},${padT + plotH} Z`;
+
+            const area = document.createElementNS(ns, "path");
+            area.setAttribute("d", areaPath);
+            area.setAttribute("fill", "url(#scoreAreaGrad)");
+            svg.appendChild(area);
+
+            const path = document.createElementNS(ns, "path");
+            path.setAttribute("d", linePath);
+            path.setAttribute("fill", "none");
+            path.setAttribute("stroke", "#304b70");
+            path.setAttribute("stroke-width", "3");
+            path.setAttribute("stroke-linecap", "round");
+            path.setAttribute("stroke-linejoin", "round");
+            svg.appendChild(path);
+
+            const len = path.getTotalLength();
+            path.style.strokeDasharray = len;
+            path.style.strokeDashoffset = len;
+            requestAnimationFrame(() => {
+                path.style.transition = "stroke-dashoffset 0.9s ease";
+                path.style.strokeDashoffset = "0";
+            });
+        }
+
+        coords.forEach(c => {
+            const circle = document.createElementNS(ns, "circle");
+            circle.setAttribute("cx", c.x);
+            circle.setAttribute("cy", c.y);
+            circle.setAttribute("r", "5.5");
+            circle.setAttribute("fill", "#ffffff");
+            circle.setAttribute("stroke", "#304b70");
+            circle.setAttribute("stroke-width", "3");
+            const title = document.createElementNS(ns, "title");
+            title.textContent = `Attempt #${c.pt.attempt_number}: ${c.pt.percentage}% (${c.pt.score}/${c.pt.max_score}) - ${c.pt.date_str}`;
+            circle.appendChild(title);
+            svg.appendChild(circle);
+
+            const xLabel = document.createElementNS(ns, "text");
+            xLabel.setAttribute("x", c.x);
+            xLabel.setAttribute("y", H - 10);
+            xLabel.setAttribute("text-anchor", "middle");
+            xLabel.setAttribute("fill", "#6c7c92");
+            xLabel.setAttribute("font-size", "11");
+            xLabel.textContent = `#${c.pt.attempt_number}`;
+            svg.appendChild(xLabel);
+        });
+    }
+</script>
+
+</body>
+</html>
